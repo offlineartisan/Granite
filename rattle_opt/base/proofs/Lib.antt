@@ -1,0 +1,91 @@
+-- SPDX-License-Identifier: MIT
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements
+from Rattle.dsp_core.specs.Lanes use lane_f32, zero32
+from Rattle.dsp_core.specs.Lemmas.Canon use canon, le_canon_r
+from Rattle.dsp_core.specs.Lemmas.SimdLanes use elem_lane_f32
+use Rattle.granite_base.crate.needs
+from RattleIeee.Compare use le
+from native.List use elements, get_or, length-set, set
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (with_elements, auto, canon, elements, length-set)
+
+pub plane_dot4_scalar-returns {𝓁} : needs.plane_dot4_scalar-returns-goal {𝓁}
+plane_dot4_scalar-returns known =
+    grind only (canon,
+        known.pvertex_sel_scalar.ensures.value, known.pvertex_sel_scalar-2.ensures.value,
+        known.pvertex_sel_scalar-3.ensures.value, known.pvertex_sel_scalar-4.ensures.value,
+        known.mul32-dx.ensures.value, known.mul32-dy.ensures.value,
+        known.mul32-dz.ensures.value, known.mul32-dw.ensures.value,
+        known.add32-s01.ensures.value, known.add32-s23.ensures.value,
+        known.add32.ensures.value)
+
+pub frustum_cull_6_scalar-returns {𝓁} : needs.frustum_cull_6_scalar-returns-goal {𝓁}
+frustum_cull_6_scalar-returns known =
+    let h0 = sym (le_canon_r zero32 known.plane_dot4_scalar-d0.result) ∙ ap (le zero32) known.plane_dot4_scalar-d0.ensures.value in
+    let h1 = sym (le_canon_r zero32 known.plane_dot4_scalar-d1.result) ∙ ap (le zero32) known.plane_dot4_scalar-d1.ensures.value in
+    let h2 = sym (le_canon_r zero32 known.plane_dot4_scalar-d2.result) ∙ ap (le zero32) known.plane_dot4_scalar-d2.ensures.value in
+    let h3 = sym (le_canon_r zero32 known.plane_dot4_scalar-d3.result) ∙ ap (le zero32) known.plane_dot4_scalar-d3.ensures.value in
+    let h4 = sym (le_canon_r zero32 known.plane_dot4_scalar-d4.result) ∙ ap (le zero32) known.plane_dot4_scalar-d4.ensures.value in
+    let h5 = sym (le_canon_r zero32 known.plane_dot4_scalar-d5.result) ∙ ap (le zero32) known.plane_dot4_scalar-d5.ensures.value in
+    grind only (h0, h1, h2, h3, h4, h5, known.if-ok.branch, known.ok.is)
+
+pub frustum_cull_batch_base-fc_base-preserved {𝓁} : needs.frustum_cull_batch_base-fc_base-preserved-goal {𝓁}
+frustum_cull_batch_base-fc_base-preserved known =
+    let i = known.fc_base.i in
+    let prev = known.fc_base.invariant.2 in
+    let r = known.frustum_cull_6_scalar-out.result in
+    ( omega
+    , omega (length-set known.fc_base.out i r)
+    , λ k hlt.
+        let c : (k < i) ⊎ (k ≡ i) = omega in
+        elim c [
+          | inl lt_i ↦ grind only (elements, prev k lt_i, lt_i)
+          | inr eq_i ↦
+              let hh : get_or (set known.fc_base.out i r) k 0 ≡ r =
+                  grind only (elements, eq_i, known.fc_base.invariant.1, known.fc_base-test.is, known.len-n.ensures.value) in
+              let hs = known.frustum_cull_6_scalar-out.ensures.value in
+              let elx = elem_lane_f32 known.args.lx.now i k known.element-lx.value eq_i known.element-lx.is in
+              let ely = elem_lane_f32 known.args.ly.now i k known.element-ly.value eq_i known.element-ly.is in
+              let elz = elem_lane_f32 known.args.lz.now i k known.element-lz.value eq_i known.element-lz.is in
+              let elw = elem_lane_f32 known.args.lw.now i k known.element-lw.value eq_i known.element-lw.is in
+              let ehx = elem_lane_f32 known.args.hx.now i k known.element-hx.value eq_i known.element-hx.is in
+              let ehy = elem_lane_f32 known.args.hy.now i k known.element-hy.value eq_i known.element-hy.is in
+              let ehz = elem_lane_f32 known.args.hz.now i k known.element-hz.value eq_i known.element-hz.is in
+              let ehw = elem_lane_f32 known.args.hw.now i k known.element-hw.value eq_i known.element-hw.is in
+              let epx0 = elem_lane_f32 known.args.px.now 0 0 known.element-px.value omega known.element-px.is in
+              let epy0 = elem_lane_f32 known.args.py.now 0 0 known.element-py.value omega known.element-py.is in
+              let epz0 = elem_lane_f32 known.args.pz.now 0 0 known.element-pz.value omega known.element-pz.is in
+              let epw0 = elem_lane_f32 known.args.pw.now 0 0 known.element-pw.value omega known.element-pw.is in
+              let epx1 = elem_lane_f32 known.args.px.now 1 1 known.element-px-2.value omega known.element-px-2.is in
+              let epy1 = elem_lane_f32 known.args.py.now 1 1 known.element-py-2.value omega known.element-py-2.is in
+              let epz1 = elem_lane_f32 known.args.pz.now 1 1 known.element-pz-2.value omega known.element-pz-2.is in
+              let epw1 = elem_lane_f32 known.args.pw.now 1 1 known.element-pw-2.value omega known.element-pw-2.is in
+              let epx2 = elem_lane_f32 known.args.px.now 2 2 known.element-px-3.value omega known.element-px-3.is in
+              let epy2 = elem_lane_f32 known.args.py.now 2 2 known.element-py-3.value omega known.element-py-3.is in
+              let epz2 = elem_lane_f32 known.args.pz.now 2 2 known.element-pz-3.value omega known.element-pz-3.is in
+              let epw2 = elem_lane_f32 known.args.pw.now 2 2 known.element-pw-3.value omega known.element-pw-3.is in
+              let epx3 = elem_lane_f32 known.args.px.now 3 3 known.element-px-4.value omega known.element-px-4.is in
+              let epy3 = elem_lane_f32 known.args.py.now 3 3 known.element-py-4.value omega known.element-py-4.is in
+              let epz3 = elem_lane_f32 known.args.pz.now 3 3 known.element-pz-4.value omega known.element-pz-4.is in
+              let epw3 = elem_lane_f32 known.args.pw.now 3 3 known.element-pw-4.value omega known.element-pw-4.is in
+              let epx4 = elem_lane_f32 known.args.px.now 4 4 known.element-px-5.value omega known.element-px-5.is in
+              let epy4 = elem_lane_f32 known.args.py.now 4 4 known.element-py-5.value omega known.element-py-5.is in
+              let epz4 = elem_lane_f32 known.args.pz.now 4 4 known.element-pz-5.value omega known.element-pz-5.is in
+              let epw4 = elem_lane_f32 known.args.pw.now 4 4 known.element-pw-5.value omega known.element-pw-5.is in
+              let epx5 = elem_lane_f32 known.args.px.now 5 5 known.element-px-6.value omega known.element-px-6.is in
+              let epy5 = elem_lane_f32 known.args.py.now 5 5 known.element-py-6.value omega known.element-py-6.is in
+              let epz5 = elem_lane_f32 known.args.pz.now 5 5 known.element-pz-6.value omega known.element-pz-6.is in
+              let epw5 = elem_lane_f32 known.args.pw.now 5 5 known.element-pw-6.value omega known.element-pw-6.is in
+              grind_qf only (hh, hs,
+                  elx, ely, elz, elw, ehx, ehy, ehz, ehw,
+                  epx0, epy0, epz0, epw0, epx1, epy1, epz1, epw1,
+                  epx2, epy2, epz2, epw2, epx3, epy3, epz3, epw3,
+                  epx4, epy4, epz4, epw4, epx5, epy5, epz5, epw5)
+        ]
+    )

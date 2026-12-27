@@ -1,0 +1,36 @@
+-- SPDX-License-Identifier: MIT
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.dsp_core.specs.Lanes use lane_f32
+from Rattle.granite_opt.crate.given use frustum_cull_batch_opt-given
+from Rattle.granite_opt.specs use frustum_cull_6_flag_spec
+from native.List use get_or, length
+from std.Path use ◌≡◌
+
+abbrev pub frustum_cull_batch_opt {𝓁} : frustum_cull_batch_opt-given {𝓁, _}
+frustum_cull_batch_opt = record {
+  fc_opt_main = λ now.
+      (now.i ≤ length now.args.lx.now)
+      × (length now.out.old ≡ length now.args.lx.now)
+      × ((k : ℕ) → k < now.i →
+          get_or now.out.old k 0 ≡ frustum_cull_6_flag_spec
+              now.args.px.now now.args.py.now now.args.pz.now now.args.pw.now
+              (lane_f32 now.args.lx.now k) (lane_f32 now.args.ly.now k)
+              (lane_f32 now.args.lz.now k) (lane_f32 now.args.lw.now k)
+              (lane_f32 now.args.hx.now k) (lane_f32 now.args.hy.now k)
+              (lane_f32 now.args.hz.now k) (lane_f32 now.args.hw.now k));
+  fc_opt_main-measure = λ now. length now.args.lx - now.i;
+  fc_opt_tail = λ now.
+      (now.i ≤ length now.args.lx.now)
+      × (length now.out.old ≡ length now.args.lx.now)
+      × ((k : ℕ) → k < now.i →
+          get_or now.out.old k 0 ≡ frustum_cull_6_flag_spec
+              now.args.px.now now.args.py.now now.args.pz.now now.args.pw.now
+              (lane_f32 now.args.lx.now k) (lane_f32 now.args.ly.now k)
+              (lane_f32 now.args.lz.now k) (lane_f32 now.args.lw.now k)
+              (lane_f32 now.args.hx.now k) (lane_f32 now.args.hy.now k)
+              (lane_f32 now.args.hz.now k) (lane_f32 now.args.hw.now k));
+  fc_opt_tail-measure = λ now. length now.args.lx - now.i;
+}

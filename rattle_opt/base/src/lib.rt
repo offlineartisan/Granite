@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: MIT
+#![targets("x86_64-linux")]
+#![total]
+
+//! Formally proved (`#![total]`, `proved = True`, 0 axioms, 0 `unsafe`) scalar base kernels
+//! modeling `Themaister/Granite`'s `SIMD::frustum_cull` (6-plane AABB frustum culling) with the
+//! fixed IEEE-754 `>= 0.0f` visibility predicate (treating `-0.0f` as visible and `NaN` as culled).
+
+use dsp_core::{add32, mul32};
+
+ghost { from native.List use get_or };
+
+#[inline(always)]
+pub fn pvertex_sel_scalar(p: f32, lo: f32, hi: f32) -> f32
+    ensures { result ≡ specs.pvertex_sel_spec p lo hi }
+{
+    if 0.0_f32 < p { hi } else { lo }
+}
+
+#[inline(always)]
+pub fn plane_dot4_scalar(
+    px: f32, py: f32, pz: f32, pw: f32,
+    lx: f32, ly: f32, lz: f32, lw: f32,
+    hx: f32, hy: f32, hz: f32, hw: f32,
+) -> f32
+    ensures { specs.canonicalize result ≡ specs.plane_dot4_spec px py pz pw lx ly lz lw hx hy hz hw }
+{
+    let dx = mul32(px, pvertex_sel_scalar(px, lx, hx));
+    let dy = mul32(py, pvertex_sel_scalar(py, ly, hy));
+    let dz = mul32(pz, pvertex_sel_scalar(pz, lz, hz));
+    let dw = mul32(pw, pvertex_sel_scalar(pw, lw, hw));
+    let s01 = add32(dx, dy);
+    let s23 = add32(dz, dw);
+    add32(s01, s23)
+}
+
+#[inline(always)]
+pub fn frustum_cull_6_scalar(
+    px0: f32, py0: f32, pz0: f32, pw0: f32,
+    px1: f32, py1: f32, pz1: f32, pw1: f32,
+    px2: f32, py2: f32, pz2: f32, pw2: f32,
+    px3: f32, py3: f32, pz3: f32, pw3: f32,
+    px4: f32, py4: f32, pz4: f32, pw4: f32,
+    px5: f32, py5: f32, pz5: f32, pw5: f32,
+    lx: f32, ly: f32, lz: f32, lw: f32,
+    hx: f32, hy: f32, hz: f32, hw: f32,
+) -> u32
+    ensures {
+        result ≡ cond ((((((specs.plane_vis_spec px0 py0 pz0 pw0 lx ly lz lw hx hy hz hw
+            && specs.plane_vis_spec px1 py1 pz1 pw1 lx ly lz lw hx hy hz hw)
+            && specs.plane_vis_spec px2 py2 pz2 pw2 lx ly lz lw hx hy hz hw)
+            && specs.plane_vis_spec px3 py3 pz3 pw3 lx ly lz lw hx hy hz hw)
+            && specs.plane_vis_spec px4 py4 pz4 pw4 lx ly lz lw hx hy hz hw)
+            && specs.plane_vis_spec px5 py5 pz5 pw5 lx ly lz lw hx hy hz hw)) 1 0
+    }
+{
+    let d0 = plane_dot4_scalar(px0, py0, pz0, pw0, lx, ly, lz, lw, hx, hy, hz, hw);
+    let d1 = plane_dot4_scalar(px1, py1, pz1, pw1, lx, ly, lz, lw, hx, hy, hz, hw);
+    let d2 = plane_dot4_scalar(px2, py2, pz2, pw2, lx, ly, lz, lw, hx, hy, hz, hw);
+    let d3 = plane_dot4_scalar(px3, py3, pz3, pw3, lx, ly, lz, lw, hx, hy, hz, hw);
+    let d4 = plane_dot4_scalar(px4, py4, pz4, pw4, lx, ly, lz, lw, hx, hy, hz, hw);
+    let d5 = plane_dot4_scalar(px5, py5, pz5, pw5, lx, ly, lz, lw, hx, hy, hz, hw);
+    let ok = (((((0.0_f32 <= d0) & (0.0_f32 <= d1)) & (0.0_f32 <= d2))
+        & (0.0_f32 <= d3)) & (0.0_f32 <= d4)) & (0.0_f32 <= d5);
+    if ok { 1u32 } else { 0u32 }
+}
+
+pub fn frustum_cull_batch_base(
+    px: &[f32], py: &[f32], pz: &[f32], pw: &[f32],
+    lx: &[f32], ly: &[f32], lz: &[f32], lw: &[f32],
+    hx: &[f32], hy: &[f32], hz: &[f32], hw: &[f32],
+    out: &mut [u32],
+)
+    requires {
+        (length px.now ≡ 6) × (length py.now ≡ 6) × (length pz.now ≡ 6) × (length pw.now ≡ 6)
+        × (length ly.now ≡ length lx.now) × (length lz.now ≡ length lx.now) × (length lw.now ≡ length lx.now)
+        × (length hx.now ≡ length lx.now) × (length hy.now ≡ length lx.now) × (length hz.now ≡ length lx.now) × (length hw.now ≡ length lx.now)
+        × (length out.old ≡ length lx.now)
+    }
+    ensures len { length out.new ≡ length lx.now }
+    ensures elems {
+        (k : ℕ) → k < length lx.now →
+            get_or out.new k 0 ≡ specs.frustum_cull_6_flag_spec
+                px.now py.now pz.now pw.now
+                (specs.lane_f32 lx.now k) (specs.lane_f32 ly.now k)
+                (specs.lane_f32 lz.now k) (specs.lane_f32 lw.now k)
+                (specs.lane_f32 hx.now k) (specs.lane_f32 hy.now k)
+                (specs.lane_f32 hz.now k) (specs.lane_f32 hw.now k)
+    }
+{
+    let n = lx.len();
+    let px0 = px[0]; let py0 = py[0]; let pz0 = pz[0]; let pw0 = pw[0];
+    let px1 = px[1]; let py1 = py[1]; let pz1 = pz[1]; let pw1 = pw[1];
+    let px2 = px[2]; let py2 = py[2]; let pz2 = pz[2]; let pw2 = pw[2];
+    let px3 = px[3]; let py3 = py[3]; let pz3 = pz[3]; let pw3 = pw[3];
+    let px4 = px[4]; let py4 = py[4]; let pz4 = pz[4]; let pw4 = pw[4];
+    let px5 = px[5]; let py5 = py[5]; let pz5 = pz[5]; let pw5 = pw[5];
+    let mut i: usize = 0;
+    'fc_base: while i < n {
+        out[i] = frustum_cull_6_scalar(
+            px0, py0, pz0, pw0,
+            px1, py1, pz1, pw1,
+            px2, py2, pz2, pw2,
+            px3, py3, pz3, pw3,
+            px4, py4, pz4, pw4,
+            px5, py5, pz5, pw5,
+            lx[i], ly[i], lz[i], lw[i],
+            hx[i], hy[i], hz[i], hw[i],
+        );
+        i += 1;
+    }
+}
+
+#[test]
+fn test_granite_base_smoke()
+    panics_only_if { ⊤ }
+{
+    // Exact `-0.0f` case from ortho(-1, 1, -1, 1, 0, 10) touching z = 0:
+    // plane 2 = (0, 0, -1, -0.0), AABB lo = (-0.5, -0.5, 0, 1), hi = (0.5, 0.5, 0, 1).
+    let neg_zero = -0.0_f32;
+    let d_neg0 = plane_dot4_scalar(0.0, 0.0, -1.0, neg_zero, -0.5, -0.5, 0.0, 1.0, 0.5, 0.5, 0.0, 1.0);
+    assert_eq!(d_neg0.to_bits(), 0x8000_0000u32);
+    assert_eq!(0.0_f32 <= d_neg0, true);
+
+    let px = [1.0, -1.0, 0.0, 0.0, -0.0, 0.0];
+    let py = [-0.0, -0.0, 0.0, -0.0, -1.0, 1.0];
+    let pz = [0.0, -0.0, -1.0, 1.0, -0.0, 0.0];
+    let pw = [1.0, 1.0, neg_zero, 10.0, 1.0, 1.0];
+    let lx = [-0.5_f32, 2.0];
+    let ly = [-0.5_f32, 0.0];
+    let lz = [0.0_f32, -5.0];
+    let lw = [1.0_f32, 1.0];
+    let hx = [0.5_f32, 3.0];
+    let hy = [0.5_f32, 1.0];
+    let hz = [0.0_f32, -1.0];
+    let hw = [1.0_f32, 1.0];
+    let mut out = [0u32; 2];
+    frustum_cull_batch_base(&px, &py, &pz, &pw, &lx, &ly, &lz, &lw, &hx, &hy, &hz, &hw, &mut out);
+    assert_eq!(out[0], 1u32);
+    assert_eq!(out[1], 0u32);
+
+    // NaN plane must be culled (0).
+    let qnan = f32::from_bits(0x7fc0_0000u32);
+    let px_nan = [qnan, 0.0, 0.0, 0.0, 0.0, 0.0];
+    let py_nan = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+    let pz_nan = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+    let pw_nan = [0.0, 1.0, 1.0, 1.0, 1.0, 1.0];
+    frustum_cull_batch_base(&px_nan, &py_nan, &pz_nan, &pw_nan, &lx, &ly, &lz, &lw, &hx, &hy, &hz, &hw, &mut out);
+    assert_eq!(out[0], 0u32);
+    assert_eq!(out[1], 0u32);
+}

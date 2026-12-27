@@ -1,0 +1,67 @@
+-- SPDX-License-Identifier: MIT
+-- Specifications for Themaister/Granite 6-plane AABB frustum culling (Regime B).
+-- Re-exports shared primitives from `@rattle_dsp_proofs//dsp_core` without duplication.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.dsp_core.specs.Lanes use clane_f32, lane_f32, zero32
+from RattleIeee.Arithmetic use add, mul
+from RattleIeee.Compare use le, lt
+pub from RattleIeee.Float use Float, binary32, canonicalize
+from std.Bool use Bool, cond, ◌&&◌
+from std.List use List
+
+-- Per-axis p-vertex selection matching Granite's `mask = p > 0 ? hi : lo`.
+abbrev pub pvertex_sel_spec : Float → Float → Float → Float
+pvertex_sel_spec p lo hi = cond (lt zero32 p) hi lo
+
+-- Single component product `p * (p > 0 ? hi : lo)`.
+abbrev pub plane_term_spec : Float → Float → Float → Float
+plane_term_spec p lo hi = mul binary32 p (pvertex_sel_spec p lo hi)
+
+-- Balanced-tree 4-component plane dot product `(d.x + d.y) + (d.z + d.w)`
+-- matching Granite's SSE3 `_mm_hadd_ps` and AVX shuffle-add reduction order.
+abbrev pub plane_dot4_spec :
+    Float → Float → Float → Float →
+    Float → Float → Float → Float →
+    Float → Float → Float → Float →
+    Float
+plane_dot4_spec px py pz pw lx ly lz lw hx hy hz hw =
+    let dx = plane_term_spec px lx hx in
+    let dy = plane_term_spec py ly hy in
+    let dz = plane_term_spec pz lz hz in
+    let dw = plane_term_spec pw lw hw in
+    add binary32 (add binary32 dx dy) (add binary32 dz dw)
+
+-- Visibility against a single frustum plane: `dot >= 0.0f`.
+-- Properly treats `-0.0f` as visible (`true`) and `NaN` as culled (`false`),
+-- matching `Frustum::intersects_slow` and ARM NEON.
+abbrev pub plane_vis_spec :
+    Float → Float → Float → Float →
+    Float → Float → Float → Float →
+    Float → Float → Float → Float →
+    Bool
+plane_vis_spec px py pz pw lx ly lz lw hx hy hz hw =
+    le zero32 (plane_dot4_spec px py pz pw lx ly lz lw hx hy hz hw)
+
+-- 6-plane AABB visibility predicate using plane arrays `(px, py, pz, pw)` of length 6.
+abbrev pub frustum_cull_6_spec :
+    List Float → List Float → List Float → List Float →
+    Float → Float → Float → Float →
+    Float → Float → Float → Float →
+    Bool
+frustum_cull_6_spec px py pz pw lx ly lz lw hx hy hz hw =
+    let v0 = plane_vis_spec (lane_f32 px 0) (lane_f32 py 0) (lane_f32 pz 0) (lane_f32 pw 0) lx ly lz lw hx hy hz hw in
+    let v1 = plane_vis_spec (lane_f32 px 1) (lane_f32 py 1) (lane_f32 pz 1) (lane_f32 pw 1) lx ly lz lw hx hy hz hw in
+    let v2 = plane_vis_spec (lane_f32 px 2) (lane_f32 py 2) (lane_f32 pz 2) (lane_f32 pw 2) lx ly lz lw hx hy hz hw in
+    let v3 = plane_vis_spec (lane_f32 px 3) (lane_f32 py 3) (lane_f32 pz 3) (lane_f32 pw 3) lx ly lz lw hx hy hz hw in
+    let v4 = plane_vis_spec (lane_f32 px 4) (lane_f32 py 4) (lane_f32 pz 4) (lane_f32 pw 4) lx ly lz lw hx hy hz hw in
+    let v5 = plane_vis_spec (lane_f32 px 5) (lane_f32 py 5) (lane_f32 pz 5) (lane_f32 pw 5) lx ly lz lw hx hy hz hw in
+    (((((v0 && v1) && v2) && v3) && v4) && v5)
+
+abbrev pub frustum_cull_6_flag_spec :
+    List Float → List Float → List Float → List Float →
+    Float → Float → Float → Float →
+    Float → Float → Float → Float →
+    ℕ
+frustum_cull_6_flag_spec px py pz pw lx ly lz lw hx hy hz hw =
+    cond (frustum_cull_6_spec px py pz pw lx ly lz lw hx hy hz hw) 1 0

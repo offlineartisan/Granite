@@ -1,0 +1,6 @@
+-- SPDX-License-Identifier: MIT
+-- Re-exports shared specifications from `granite_base` and `dsp_core` without duplication.
+
+pub from Rattle.granite_base.specs use
+    Float, binary32, canonicalize, clane_f32, frustum_cull_6_flag_spec, frustum_cull_6_spec,
+    lane_f32, plane_dot4_spec, plane_term_spec, plane_vis_spec, pvertex_sel_spec, zero32

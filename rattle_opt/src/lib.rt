@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: MIT
+#![targets("x86_64-linux")]
+#![total]
+
+//! C ABI bridge exporting proved `granite_base` and `granite_opt` frustum-cull kernels.
+
+use granite_base::frustum_cull_batch_base;
+use granite_opt::frustum_cull_batch_opt;
+
+ghost { from native.List use get_or };
+
+#[unsafe(no_mangle)]
+pub extern "C" fn granite_frustum_cull_batch_base(
+    px: &[f32], py: &[f32], pz: &[f32], pw: &[f32],
+    lx: &[f32], ly: &[f32], lz: &[f32], lw: &[f32],
+    hx: &[f32], hy: &[f32], hz: &[f32], hw: &[f32],
+    out: &mut [u32],
+)
+    requires {
+        (length px.now ≡ 6) × (length py.now ≡ 6) × (length pz.now ≡ 6) × (length pw.now ≡ 6)
+        × (length ly.now ≡ length lx.now) × (length lz.now ≡ length lx.now) × (length lw.now ≡ length lx.now)
+        × (length hx.now ≡ length lx.now) × (length hy.now ≡ length lx.now) × (length hz.now ≡ length lx.now) × (length hw.now ≡ length lx.now)
+        × (length out.old ≡ length lx.now)
+    }
+    ensures len { length out.new ≡ length lx.now }
+    ensures elems {
+        (k : ℕ) → k < length lx.now →
+            get_or out.new k 0 ≡ specs.frustum_cull_6_flag_spec
+                px.now py.now pz.now pw.now
+                (specs.lane_f32 lx.now k) (specs.lane_f32 ly.now k)
+                (specs.lane_f32 lz.now k) (specs.lane_f32 lw.now k)
+                (specs.lane_f32 hx.now k) (specs.lane_f32 hy.now k)
+                (specs.lane_f32 hz.now k) (specs.lane_f32 hw.now k)
+    }
+{
+    frustum_cull_batch_base(px, py, pz, pw, lx, ly, lz, lw, hx, hy, hz, hw, out);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn granite_frustum_cull_batch_opt(
+    px: &[f32], py: &[f32], pz: &[f32], pw: &[f32],
+    lx: &[f32], ly: &[f32], lz: &[f32], lw: &[f32],
+    hx: &[f32], hy: &[f32], hz: &[f32], hw: &[f32],
+    out: &mut [u32],
+)
+    requires {
+        (length px.now ≡ 6) × (length py.now ≡ 6) × (length pz.now ≡ 6) × (length pw.now ≡ 6)
+        × (length ly.now ≡ length lx.now) × (length lz.now ≡ length lx.now) × (length lw.now ≡ length lx.now)
+        × (length hx.now ≡ length lx.now) × (length hy.now ≡ length lx.now) × (length hz.now ≡ length lx.now) × (length hw.now ≡ length lx.now)
+        × (length out.old ≡ length lx.now)
+    }
+    ensures len { length out.new ≡ length lx.now }
+    ensures elems {
+        (k : ℕ) → k < length lx.now →
+            get_or out.new k 0 ≡ specs.frustum_cull_6_flag_spec
+                px.now py.now pz.now pw.now
+                (specs.lane_f32 lx.now k) (specs.lane_f32 ly.now k)
+                (specs.lane_f32 lz.now k) (specs.lane_f32 lw.now k)
+                (specs.lane_f32 hx.now k) (specs.lane_f32 hy.now k)
+                (specs.lane_f32 hz.now k) (specs.lane_f32 hw.now k)
+    }
+{
+    frustum_cull_batch_opt(px, py, pz, pw, lx, ly, lz, lw, hx, hy, hz, hw, out);
+}
